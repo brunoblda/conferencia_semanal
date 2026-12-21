@@ -2,8 +2,6 @@ import logging
 import threading
 from datetime import date
 
-import jpype
-
 from project.errors.error_handler import handle_error
 from project.infra.criar_pastas import CriarPastasSistema
 from project.infra.initial_configs import InitialConfigs
@@ -167,12 +165,3 @@ class ControllerApp:
             if thread.is_alive():
                 logging.getLogger().warning("Thread não finalizou dentro do timeout")
         self.threads.clear()
-        self.__shutdown_jvm()
-
-    def __shutdown_jvm(self):
-        """Encerra a JVM do JPype para liberar o processo Python no fechamento."""
-        try:
-            if jpype.isJVMStarted():
-                jpype.shutdownJVM()
-        except Exception:
-            logging.getLogger().warning("Falha ao encerrar JVM do JPype", exc_info=True)

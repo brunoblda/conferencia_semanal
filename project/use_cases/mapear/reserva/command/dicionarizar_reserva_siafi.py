@@ -2,92 +2,48 @@ import re
 
 import pandas as pd
 
+from project.errors.types.sanitize_error import SanitizeError
 from project.services.utilities.utils import Utils
-
+from project.use_cases.mapear.grupos_siafi import grupos_siafi
 from project.use_cases.mapear.reserva.command.dicionarizar_reserva import (
-    DicionarizarReserva as dicionarizarReservaInterface
+    DicionarizarReserva,
 )
 
-class DicionarizarReservaSiafi(dicionarizarReservaInterface):
-    """Dicionariza a reserva do SIAFI"""
 
+class DicionarizarReservaSiafi(DicionarizarReserva):
     def __init__(self, utils: Utils):
         self.utils = utils
-        
 
     def execute(self, siafi_credito_disponivel_sem_fonte_list: list) -> dict:
-        """execute the dicionarizar reserva """
+        dados = pd.concat(siafi_credito_disponivel_sem_fonte_list, ignore_index=True)
+        resultado = {}
 
-        siafi_reserva_df = pd.concat(siafi_credito_disponivel_sem_fonte_list, ignore_index=True)
+        for grupo in grupos_siafi(dados):
+            if grupo['pi'] != '-8':
+                continue
+            codigo_ptres = grupo['ptres']
+            if not codigo_ptres or not re.fullmatch(r'\d{6}', codigo_ptres):
+                raise SanitizeError('PTRES não localizado para o PI -8.')
+            ptres = resultado.setdefault(
+                codigo_ptres,
+                {'posicao': (grupo['indice'], 0), 'valor': 0, 'naturezas': {}},
+            )
+            ptres['valor'] = round(
+                ptres['valor']
+                + self.utils.value_hygienization(dados.iat[grupo['total'], 3]),
+                2,
+            )
+            for indice in grupo['elementos']:
+                codigo = dados.iat[indice, 2]
+                natureza = ptres['naturezas'].setdefault(
+                    codigo, {'posicao': (indice, 2), 'valor': 0}
+                )
+                natureza['valor'] = round(
+                    natureza['valor']
+                    + self.utils.value_hygienization(dados.iat[indice, 3]),
+                    2,
+                )
 
-        columns_names_siafi_reserva_list = siafi_reserva_df.columns.to_list()
-
-        pattern_8 = r'(^-8)'
-
-        naturezas = r'319000|319100|335000|339000|339100|449000'
-
-        pattern_natureza_reserva = rf'^(?:{naturezas})$'
-
-        pattern_PTRES_reserva = rf'^(?!(?:{naturezas})$)\d{{6}}$'
-
-        pattern_total = r'(^Total)'
-
-        num_columns_siafi_reserva = siafi_reserva_df.shape[1]
-
-        num_rows_siafi_reserva = siafi_reserva_df.shape[0]
-
-        ptres_atual = None
-
-        natureza_atual = None
-
-        oito_atual = None
-
-        dict_ptres_reserva_siafi = {}
-
-        for i in range(num_rows_siafi_reserva):
-            for j in range(num_columns_siafi_reserva):
-                cell_value = siafi_reserva_df.iloc[i, j]
-
-                if re.match(pattern_8, str(cell_value)):
-
-                    oito_atual = cell_value
-
-                    for k in range(num_columns_siafi_reserva):
-                        if re.match(pattern_PTRES_reserva, str(siafi_reserva_df.iloc[i, k])):
-                            ptres_atual = siafi_reserva_df.iloc[i, k]
-                            dict_ptres_reserva_siafi[ptres_atual] = {'posicao': (i, k), 'naturezas': {}}
-                
-                        if re.match(pattern_natureza_reserva, str(siafi_reserva_df.iloc[i, k])):
-                            natureza_atual = siafi_reserva_df.iloc[i, k]
-                            dict_ptres_reserva_siafi[ptres_atual]['naturezas'][natureza_atual] = {'posicao': (i, k)}
-
-                        if ',' in str(siafi_reserva_df.iloc[i, k]):
-                            valor = self.utils.value_hygienization(siafi_reserva_df.iloc[i, k])
-                            dict_ptres_reserva_siafi[ptres_atual]['naturezas'][natureza_atual]['valor'] = valor
-
-                    break
-
-                if oito_atual is not None and ptres_atual is not None:
-
-                    if re.match(pattern_natureza_reserva, str(siafi_reserva_df.iloc[i, j])):
-                        natureza_atual = siafi_reserva_df.iloc[i, j]
-                        dict_ptres_reserva_siafi[ptres_atual]['naturezas'][natureza_atual] = {'posicao': (i, j)}
-                
-
-                    if ',' in str(siafi_reserva_df.iloc[i, j]):
-                        valor = self.utils.value_hygienization(siafi_reserva_df.iloc[i, j])
-                        dict_ptres_reserva_siafi[ptres_atual]['naturezas'][natureza_atual]['valor'] = valor
-
-                    if re.match(pattern_total, str(cell_value)):
-
-                        for k in range(num_columns_siafi_reserva):
-                            if ',' in str(siafi_reserva_df.iloc[i, k]):
-                                valor = self.utils.value_hygienization(siafi_reserva_df.iloc[i, k])
-                                dict_ptres_reserva_siafi[ptres_atual]['valor'] = valor
-            
-                        oito_atual = None
-                        ptres_atual = None
-                        natureza_atual = None
-
-        return dict_ptres_reserva_siafi   
-        
+        if not resultado:
+            raise SanitizeError('Nenhuma reserva (PI -8) encontrada no SIAFI.')
+        return resultado

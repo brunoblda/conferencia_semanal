@@ -1,24 +1,7 @@
-""" Class for the LerDadosReservaSiafi use case """
+from project.infra.pegar_dados_processados.extrair_pdf import extrair_tabelas_siafi
+from project.use_cases.interfaces.pegar_dados_processados.ler_dados import LerDados
 
-import tabula
 
-from project.use_cases.interfaces.pegar_dados_processados.ler_dados import (
-    LerDados as LerDadosInterface,
-)
-
-class LerDadosReservaSiafi(LerDadosInterface):
-    """Class for the LerDadosReservaSiafi use case"""
-
+class LerDadosReservaSiafi(LerDados):
     def execute(self, output_path):
-        """execute the ler dados"""
-
-        reserva_siafi_list = tabula.read_pdf(
-            output_path,
-            pages="all",
-            lattice=True,
-            guess=False,
-            area=[86.62, 510.84, 522.22, 700.92],
-            pandas_options={"header": None}
-        )
-
-        return reserva_siafi_list
+        return extrair_tabelas_siafi(output_path)
