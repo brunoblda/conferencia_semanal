@@ -14,6 +14,7 @@ __pycache__/
 tabula_environment_info.txt
 
 excel/
+/dados/
 *.xlsx
 pdf_ocr/
 *.pdf
